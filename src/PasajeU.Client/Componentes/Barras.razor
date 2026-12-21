@@ -1,0 +1,25 @@
+<div class="barras">
+    @if (Datos.Count == 0 || Datos.All(d => d.Cantidad == 0))
+    {
+        <p class="text-muted small mb-0">Sin datos todavía.</p>
+    }
+    else
+    {
+        var maximo = Math.Max(1, Datos.Max(d => d.Cantidad));
+        @foreach (var dato in Datos)
+        {
+            <div class="barra-fila">
+                <span class="barra-etiqueta" title="@dato.Etiqueta">@dato.Etiqueta</span>
+                <div class="barra-pista">
+                    <div class="barra-relleno bg-@Color" style="width:@((dato.Cantidad * 100.0 / maximo).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%"></div>
+                </div>
+                <span class="barra-valor">@dato.Cantidad</span>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public List<ConteoDto> Datos { get; set; } = [];
+    [Parameter] public string Color { get; set; } = "primary";
+}

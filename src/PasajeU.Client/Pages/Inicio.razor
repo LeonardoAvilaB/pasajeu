@@ -1,0 +1,54 @@
+@page "/"
+@inject SesionService Sesion
+@inject NavigationManager Navegacion
+
+<PageTitle>PasajeU</PageTitle>
+
+@if (!listo)
+{
+    <Cargando />
+}
+else
+{
+    <section class="portada">
+        <div class="container py-5">
+            <div class="row align-items-center g-5">
+                <div class="col-lg-6">
+                    <span class="badge bg-warning text-dark mb-3">Santa Cruz de la Sierra</span>
+                    <h1 class="display-5 fw-bold text-white">Tu carnet de pasaje estudiantil, en el celular</h1>
+                    <p class="lead text-white-50 mt-3">
+                        PasajeU verifica en UniConnect que estés inscrito y activo en tu universidad.
+                        Muestra tu QR al subir al micro y paga la tarifa estudiantil.
+                    </p>
+                    <div class="d-flex gap-2 mt-4 flex-wrap">
+                        <a href="registro" class="btn btn-warning btn-lg">Registrarme con mi CI</a>
+                        <a href="login" class="btn btn-outline-light btn-lg">Ya tengo cuenta</a>
+                    </div>
+                </div>
+                <div class="col-lg-6">
+                    <div class="row g-3">
+                        <div class="col-sm-6"><div class="paso"><span>1</span><h2 class="h6">Te registras</h2><p>Con tu CI. UniConnect confirma que eres estudiante ACTIVO de UDI, UPDS o UPSA.</p></div></div>
+                        <div class="col-sm-6"><div class="paso"><span>2</span><h2 class="h6">Solicitas tu carnet</h2><p>Subes tu foto y la Secretaría de Movilidad aprueba tu solicitud.</p></div></div>
+                        <div class="col-sm-6"><div class="paso"><span>3</span><h2 class="h6">Muestras tu QR</h2><p>El chofer lo escanea y en segundos sabe si tu carnet es válido.</p></div></div>
+                        <div class="col-sm-6"><div class="paso"><span>4</span><h2 class="h6">Siempre al día</h2><p>Si dejas de estar inscrito, el carnet se suspende solo.</p></div></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+}
+
+@code {
+    private bool listo;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Sesion.CargarAsync();
+        if (Sesion.Usuario is { } usuario)
+        {
+            Navegacion.NavigateTo(Formato.InicioPara(usuario.Rol), replace: true);
+            return;
+        }
+        listo = true;
+    }
+}

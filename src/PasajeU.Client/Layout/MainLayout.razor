@@ -1,0 +1,138 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject SesionService Sesion
+@inject ApiCliente Api
+@inject NavigationManager Navegacion
+
+<div class="d-flex flex-column min-vh-100">
+<nav class="navbar navbar-expand-md navbar-dark barra-superior sticky-top">
+    <div class="container">
+        <a class="navbar-brand d-flex align-items-center gap-2" href="">
+            <span class="logo">P</span>
+            <span>Pasaje<strong>U</strong></span>
+        </a>
+        <button class="navbar-toggler" type="button" aria-label="Menú" @onclick="() => menuAbierto = !menuAbierto">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse @(menuAbierto ? "show" : "")" @onclick="() => menuAbierto = false">
+            <AuthorizeView>
+                <Authorized>
+                    <ul class="navbar-nav me-auto">
+                        <AuthorizeView Roles="ESTUDIANTE" Context="c1">
+                            <li class="nav-item"><NavLink class="nav-link" href="mi-carnet">Mi carnet</NavLink></li>
+                        </AuthorizeView>
+                        <AuthorizeView Roles="VALIDADOR,ADMIN" Context="c2">
+                            <li class="nav-item"><NavLink class="nav-link" href="validar">Validar QR</NavLink></li>
+                        </AuthorizeView>
+                        <AuthorizeView Roles="ADMIN" Context="c3">
+                            <li class="nav-item"><NavLink class="nav-link" href="admin" Match="NavLinkMatch.All">Panel</NavLink></li>
+                            <li class="nav-item"><NavLink class="nav-link" href="admin/solicitudes">Solicitudes</NavLink></li>
+                            <li class="nav-item"><NavLink class="nav-link" href="admin/carnets">Carnets</NavLink></li>
+                            <li class="nav-item"><NavLink class="nav-link" href="admin/validadores">Validadores</NavLink></li>
+                        </AuthorizeView>
+                    </ul>
+                    <ul class="navbar-nav align-items-md-center">
+                        <AuthorizeView Roles="ESTUDIANTE" Context="c4">
+                            <li class="nav-item">
+                                <NavLink class="nav-link" href="notificaciones">
+                                    Avisos
+                                    @if (noLeidas > 0)
+                                    {
+                                        <span class="badge rounded-pill bg-warning text-dark ms-1">@noLeidas</span>
+                                    }
+                                </NavLink>
+                            </li>
+                        </AuthorizeView>
+                        <li class="nav-item">
+                            <span class="navbar-text small me-md-3 d-block">
+                                @context.User.Identity?.Name
+                                <span class="badge bg-light text-dark ms-1">@Rol(context.User)</span>
+                            </span>
+                        </li>
+                        <li class="nav-item">
+                            <button class="btn btn-outline-light btn-sm" @onclick="SalirAsync">Salir</button>
+                        </li>
+                    </ul>
+                </Authorized>
+                <NotAuthorized>
+                    <ul class="navbar-nav ms-auto">
+                        <li class="nav-item"><NavLink class="nav-link" href="login">Iniciar sesión</NavLink></li>
+                        <li class="nav-item"><NavLink class="nav-link" href="registro">Registrarme</NavLink></li>
+                    </ul>
+                </NotAuthorized>
+            </AuthorizeView>
+        </div>
+    </div>
+</nav>
+
+<main class="pb-5 flex-grow-1">
+    @Body
+</main>
+
+<footer class="pie text-center small text-muted py-3">
+    PasajeU · Secretaría Municipal de Movilidad · Datos académicos verificados con UniConnect SCZ
+</footer>
+</div>
+
+@code {
+    private bool menuAbierto;
+    private int noLeidas;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Navegacion.LocationChanged += AlNavegar;
+        Sesion.Cambio += AlCambiarSesion;
+        await ContarAsync();
+    }
+
+    private static string Rol(System.Security.Claims.ClaimsPrincipal usuario) =>
+        usuario.FindFirst("role")?.Value switch
+        {
+            "ESTUDIANTE" => "Estudiante",
+            "VALIDADOR" => "Validador",
+            "ADMIN" => "Administrador",
+            var otro => otro ?? ""
+        };
+
+    private async Task ContarAsync()
+    {
+        await Sesion.CargarAsync();
+        if (Sesion.Usuario?.Rol != PasajeU.Shared.Enums.Rol.ESTUDIANTE)
+        {
+            noLeidas = 0;
+            return;
+        }
+        try
+        {
+            noLeidas = await Api.NoLeidasAsync();
+        }
+        catch (ApiException)
+        {
+            noLeidas = 0;
+        }
+    }
+
+    private async void AlNavegar(object? sender, LocationChangedEventArgs e)
+    {
+        await ContarAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async void AlCambiarSesion()
+    {
+        await ContarAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task SalirAsync()
+    {
+        await Sesion.CerrarAsync();
+        Navegacion.NavigateTo("login");
+    }
+
+    public void Dispose()
+    {
+        Navegacion.LocationChanged -= AlNavegar;
+        Sesion.Cambio -= AlCambiarSesion;
+    }
+}

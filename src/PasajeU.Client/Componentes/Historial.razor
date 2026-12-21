@@ -1,0 +1,26 @@
+@if (Items.Count > 0)
+{
+    <ul class="linea-tiempo">
+        @foreach (var h in Items)
+        {
+            <li>
+                <div class="d-flex justify-content-between flex-wrap gap-2">
+                    <span>
+                        @if (h.De is not null)
+                        {
+                            <EstadoBadge Estado="h.De.Value" /> <span class="text-muted">→</span>
+                        }
+                        <EstadoBadge Estado="h.A" />
+                    </span>
+                    <small class="text-muted">@Formato.FechaHora(h.Fecha)</small>
+                </div>
+                <div class="small mt-1">@h.Motivo</div>
+                <div class="small text-muted">Por: @h.Actor</div>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    [Parameter] public List<HistorialCarnetDto> Items { get; set; } = [];
+}

@@ -1,0 +1,81 @@
+@page "/login"
+@inject ApiCliente Api
+@inject SesionService Sesion
+@inject NavigationManager Navegacion
+
+<PageTitle>Iniciar sesión · PasajeU</PageTitle>
+
+<div class="container py-5">
+    <div class="row justify-content-center">
+        <div class="col-md-6 col-lg-4">
+            <div class="card tarjeta shadow-sm">
+                <div class="card-body p-4">
+                    <h1 class="h4 mb-1">Iniciar sesión</h1>
+                    <p class="text-muted small mb-4">Estudiantes: usa tu correo institucional.</p>
+
+                    @if (Expirada == 1)
+                    {
+                        <Alerta Tipo="warning" Mensaje="Tu sesión expiró. Vuelve a ingresar." />
+                    }
+                    <Alerta Mensaje="@error" />
+
+                    <EditForm Model="modelo" OnValidSubmit="IngresarAsync" FormName="login">
+                        <div class="mb-3">
+                            <label class="form-label" for="email">Correo</label>
+                            <InputText id="email" class="form-control" @bind-Value="modelo.Email" autocomplete="username" />
+                        </div>
+                        <div class="mb-4">
+                            <label class="form-label" for="clave">Contraseña</label>
+                            <InputText id="clave" type="password" class="form-control" @bind-Value="modelo.Password" autocomplete="current-password" />
+                        </div>
+                        <button class="btn btn-primary w-100" disabled="@enviando">
+                            @if (enviando)
+                            {
+                                <span class="spinner-border spinner-border-sm me-2"></span>
+                            }
+                            Ingresar
+                        </button>
+                    </EditForm>
+
+                    <p class="text-center small mt-4 mb-0">¿Primera vez? <a href="registro">Regístrate con tu CI</a></p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery] public int Expirada { get; set; }
+    [SupplyParameterFromQuery] public string? Volver { get; set; }
+
+    private readonly Formulario modelo = new();
+    private string? error;
+    private bool enviando;
+
+    private async Task IngresarAsync()
+    {
+        error = null;
+        enviando = true;
+        try
+        {
+            var sesion = await Api.LoginAsync(new LoginDto(modelo.Email.Trim(), modelo.Password));
+            await Sesion.IniciarAsync(sesion);
+            var destino = !string.IsNullOrWhiteSpace(Volver) && !Volver.StartsWith("login") ? Volver : Formato.InicioPara(sesion.Usuario.Rol);
+            Navegacion.NavigateTo(destino);
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            enviando = false;
+        }
+    }
+
+    private class Formulario
+    {
+        public string Email { get; set; } = "";
+        public string Password { get; set; } = "";
+    }
+}

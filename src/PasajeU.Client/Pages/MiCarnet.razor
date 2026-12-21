@@ -1,0 +1,254 @@
+@page "/mi-carnet"
+@attribute [Authorize(Roles = "ESTUDIANTE")]
+@implements IAsyncDisposable
+@inject ApiCliente Api
+
+<PageTitle>Mi carnet · PasajeU</PageTitle>
+
+<div class="container py-4">
+    <h1 class="h4 mb-3">Mi carnet estudiantil</h1>
+    <Alerta Mensaje="@error" AlCerrar="() => error = null" />
+
+    @if (cargando)
+    {
+        <Cargando />
+    }
+    else if (carnet is null || carnet.Estado is EstadoCarnet.VENCIDO or EstadoCarnet.RECHAZADO)
+    {
+        @if (carnet is not null)
+        {
+            <Alerta Tipo="@(carnet.Estado == EstadoCarnet.RECHAZADO ? "danger" : "secondary")"
+                    Mensaje="@(carnet.Estado == EstadoCarnet.RECHAZADO ? $"Tu solicitud {carnet.Numero} fue rechazada: {carnet.Motivo}" : $"Tu carnet {carnet.Numero} venció el {Formato.Fecha(carnet.VenceEn)}.")" />
+        }
+        <div class="card tarjeta shadow-sm">
+            <div class="card-body p-4">
+                <h2 class="h5">Solicitar carnet</h2>
+                <p class="text-muted">Sube una foto tuya de frente, con buena luz y sin lentes oscuros. La Secretaría de Movilidad revisará tu solicitud.</p>
+                <div class="row g-4 align-items-center">
+                    <div class="col-sm-4 text-center">
+                        @if (fotoVistaPrevia is not null)
+                        {
+                            <img src="@fotoVistaPrevia" class="foto-previa" alt="Vista previa" />
+                        }
+                        else
+                        {
+                            <div class="foto-previa vacia">Sin foto</div>
+                        }
+                    </div>
+                    <div class="col-sm-8">
+                        <label class="form-label" for="foto">Foto (JPG o PNG)</label>
+                        <InputFile id="foto" class="form-control" accept="image/jpeg,image/png" OnChange="ElegirFotoAsync" />
+                        <button class="btn btn-primary mt-3" disabled="@(fotoBase64 is null || enviando)" @onclick="SolicitarAsync">
+                            @if (enviando) { <span class="spinner-border spinner-border-sm me-2"></span> }
+                            Enviar solicitud
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="row g-4">
+            <div class="col-lg-7">
+                <CarnetVisual Carnet="carnet" />
+
+                @if (carnet.Estado == EstadoCarnet.SOLICITADO)
+                {
+                    <Alerta Tipo="warning" Mensaje="Tu solicitud está en revisión. Te avisaremos cuando la Secretaría de Movilidad la apruebe." />
+                }
+                else if (carnet.Estado == EstadoCarnet.SUSPENDIDO)
+                {
+                    <Alerta Tipo="danger" Mensaje="@($"Tu carnet está suspendido: {carnet.Motivo}")" />
+                }
+
+                <div class="card tarjeta mt-4">
+                    <div class="card-body">
+                        <h2 class="h6">Datos verificados en UniConnect</h2>
+                        <p class="small mb-0">
+                            Estado académico: <strong>@(carnet.EstadoAcademico ?? "—")</strong> ·
+                            Última verificación: @Formato.FechaHora(carnet.UltimaVerificacion)
+                        </p>
+                    </div>
+                </div>
+                <div class="card tarjeta mt-4">
+                    <div class="card-body">
+                        <h2 class="h6">Historial del carnet</h2>
+                        <Historial Items="carnet.Historial" />
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-5 order-first order-lg-last">
+                @if (carnet.Estado == EstadoCarnet.ACTIVO)
+                {
+                    <div class="card tarjeta shadow-sm text-center">
+                        <div class="card-body">
+                            <h2 class="h6 mb-3">Muestra este QR al chofer</h2>
+                            @if (qr is null)
+                            {
+                                <Cargando Texto="Generando QR..." />
+                            }
+                            else
+                            {
+                                <img src="@qr.ImagenPng" class="qr-imagen" alt="Código QR del carnet" />
+                                <div class="progress mt-3" style="height:6px">
+                                    <div class="progress-bar @(segundosRestantes < 30 ? "bg-warning" : "bg-success")" style="width:@PorcentajeRestante()%"></div>
+                                </div>
+                                <p class="small text-muted mt-2 mb-0">Se renueva en @segundosRestantes s · No sirve una captura de pantalla</p>
+                            }
+                            <p class="small mt-3 mb-0">Usos hoy: <strong>@carnet.ValidacionesHoy</strong></p>
+                        </div>
+                    </div>
+                }
+
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private CarnetDto? carnet;
+    private QrCarnetDto? qr;
+    private bool cargando = true;
+    private bool enviando;
+    private string? error;
+    private string? fotoBase64;
+    private string? fotoTipo;
+    private string? fotoVistaPrevia;
+    private int segundosRestantes;
+    private PeriodicTimer? temporizador;
+    private CancellationTokenSource? cancelacion;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarAsync();
+        cargando = false;
+    }
+
+    private async Task CargarAsync()
+    {
+        try
+        {
+            carnet = await Api.MiCarnetAsync();
+            if (carnet?.Estado == EstadoCarnet.ACTIVO)
+            {
+                await RenovarQrAsync();
+                IniciarTemporizador();
+            }
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private async Task RenovarQrAsync()
+    {
+        try
+        {
+            qr = await Api.MiQrAsync();
+            segundosRestantes = Math.Max(0, (int)(qr.ExpiraEn - DateTime.UtcNow).TotalSeconds);
+        }
+        catch (ApiException ex)
+        {
+            qr = null;
+            error = ex.Message;
+            if (ex.Codigo == 409)
+            {
+                carnet = await Api.MiCarnetAsync();
+            }
+        }
+    }
+
+    private void IniciarTemporizador()
+    {
+        if (temporizador is not null)
+        {
+            return;
+        }
+        cancelacion = new CancellationTokenSource();
+        temporizador = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        _ = BucleAsync(cancelacion.Token);
+    }
+
+    private async Task BucleAsync(CancellationToken ct)
+    {
+        try
+        {
+            while (await temporizador!.WaitForNextTickAsync(ct))
+            {
+                if (qr is null || carnet?.Estado != EstadoCarnet.ACTIVO)
+                {
+                    continue;
+                }
+                segundosRestantes = Math.Max(0, (int)(qr.ExpiraEn - DateTime.UtcNow).TotalSeconds);
+                if (segundosRestantes <= 5)
+                {
+                    await RenovarQrAsync();
+                    carnet = await Api.MiCarnetAsync() ?? carnet;
+                }
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private string PorcentajeRestante()
+    {
+        if (qr is null || qr.SegundosVigencia == 0) return "0";
+        return (segundosRestantes * 100.0 / qr.SegundosVigencia).ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private async Task ElegirFotoAsync(InputFileChangeEventArgs e)
+    {
+        error = null;
+        try
+        {
+            var reducida = await e.File.RequestImageFileAsync("image/jpeg", 480, 480);
+            await using var flujo = reducida.OpenReadStream(2 * 1024 * 1024);
+            using var memoria = new MemoryStream();
+            await flujo.CopyToAsync(memoria);
+            fotoBase64 = Convert.ToBase64String(memoria.ToArray());
+            fotoTipo = "image/jpeg";
+            fotoVistaPrevia = $"data:{fotoTipo};base64,{fotoBase64}";
+        }
+        catch (Exception)
+        {
+            fotoBase64 = null;
+            fotoVistaPrevia = null;
+            error = "No se pudo leer la foto. Usa una imagen JPG o PNG de menos de 2 MB";
+        }
+    }
+
+    private async Task SolicitarAsync()
+    {
+        error = null;
+        enviando = true;
+        try
+        {
+            carnet = await Api.SolicitarCarnetAsync(new SolicitarCarnetDto(fotoBase64!, fotoTipo!));
+            fotoBase64 = null;
+            fotoVistaPrevia = null;
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            enviando = false;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (cancelacion is not null)
+        {
+            await cancelacion.CancelAsync();
+            cancelacion.Dispose();
+        }
+        temporizador?.Dispose();
+    }
+}

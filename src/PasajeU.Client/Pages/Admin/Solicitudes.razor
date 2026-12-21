@@ -1,0 +1,135 @@
+@page "/admin/solicitudes"
+@attribute [Authorize(Roles = "ADMIN")]
+@inject ApiCliente Api
+
+<PageTitle>Solicitudes · PasajeU</PageTitle>
+
+<div class="container py-4">
+    <h1 class="h4 mb-1">Solicitudes pendientes</h1>
+    <p class="text-muted small">Al aprobar, PasajeU vuelve a consultar UniConnect para confirmar que el estudiante sigue ACTIVO.</p>
+    <Alerta Mensaje="@error" AlCerrar="() => error = null" />
+    <Alerta Tipo="success" Mensaje="@exito" AlCerrar="() => exito = null" />
+
+    @if (pagina is null)
+    {
+        <Cargando />
+    }
+    else if (pagina.Datos.Count == 0)
+    {
+        <div class="card tarjeta"><div class="card-body text-muted">No hay solicitudes pendientes.</div></div>
+    }
+    else
+    {
+        <div class="row g-4">
+            @foreach (var s in pagina.Datos)
+            {
+                var detalle = detalles.GetValueOrDefault(s.Id);
+                <div class="col-md-6 col-xl-4">
+                    <div class="card tarjeta h-100 shadow-sm">
+                        <div class="card-body">
+                            <div class="d-flex gap-3">
+                                @if (detalle?.Foto is { Length: > 0 } foto)
+                                {
+                                    <img src="@foto" class="foto-solicitud" alt="Foto de @s.NombreCompleto" />
+                                }
+                                else
+                                {
+                                    <div class="foto-solicitud vacia"></div>
+                                }
+                                <div>
+                                    <div class="fw-bold">@s.NombreCompleto</div>
+                                    <div class="small">CI @s.Documento · @s.Universidad</div>
+                                    <div class="small">@s.Carrera</div>
+                                    <div class="small text-muted">@s.Numero · @Formato.Relativa(s.SolicitadoEn)</div>
+                                    @if (detalle is not null)
+                                    {
+                                        <div class="small">UniConnect: <strong>@detalle.EstadoAcademico</strong></div>
+                                    }
+                                </div>
+                            </div>
+                            @if (rechazando == s.Id)
+                            {
+                                <textarea class="form-control form-control-sm mt-3" rows="2" placeholder="Motivo del rechazo" @bind="motivo"></textarea>
+                                <div class="d-flex gap-2 mt-2">
+                                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => rechazando = null">Cancelar</button>
+                                    <button class="btn btn-sm btn-danger flex-grow-1" disabled="@(procesando == s.Id)" @onclick="() => RechazarAsync(s)">Confirmar rechazo</button>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="d-flex gap-2 mt-3">
+                                    <button class="btn btn-sm btn-outline-danger" disabled="@(procesando == s.Id)" @onclick="() => { rechazando = s.Id; motivo = string.Empty; }">Rechazar</button>
+                                    <button class="btn btn-sm btn-success flex-grow-1" disabled="@(procesando == s.Id)" @onclick="() => AprobarAsync(s)">
+                                        @if (procesando == s.Id) { <span class="spinner-border spinner-border-sm me-1"></span> }
+                                        Aprobar
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private PaginaDto<CarnetResumenDto>? pagina;
+    private readonly Dictionary<Guid, CarnetDto> detalles = [];
+    private Guid? rechazando;
+    private Guid? procesando;
+    private string motivo = "";
+    private string? error;
+    private string? exito;
+
+    protected override Task OnInitializedAsync() => CargarAsync();
+
+    private async Task CargarAsync()
+    {
+        try
+        {
+            pagina = await Api.CarnetsAsync(EstadoCarnet.SOLICITADO, null, null, 1);
+            foreach (var s in pagina.Datos.Where(s => !detalles.ContainsKey(s.Id)))
+            {
+                detalles[s.Id] = await Api.CarnetAsync(s.Id);
+                StateHasChanged();
+            }
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private async Task AprobarAsync(CarnetResumenDto s)
+    {
+        await ProcesarAsync(s, () => Api.AprobarAsync(s.Id), $"Carnet {s.Numero} de {s.NombreCompleto} aprobado");
+    }
+
+    private async Task RechazarAsync(CarnetResumenDto s)
+    {
+        await ProcesarAsync(s, () => Api.RechazarAsync(s.Id, motivo), $"Solicitud {s.Numero} rechazada");
+        rechazando = null;
+    }
+
+    private async Task ProcesarAsync(CarnetResumenDto s, Func<Task<CarnetDto>> accion, string mensaje)
+    {
+        procesando = s.Id;
+        error = null;
+        try
+        {
+            await accion();
+            exito = mensaje;
+            detalles.Remove(s.Id);
+            await CargarAsync();
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            procesando = null;
+        }
+    }
+}

@@ -1,0 +1,16 @@
+@if (!string.IsNullOrWhiteSpace(Mensaje))
+{
+    <div class="alert alert-@Tipo d-flex justify-content-between align-items-start" role="alert">
+        <span>@Mensaje</span>
+        @if (AlCerrar.HasDelegate)
+        {
+            <button type="button" class="btn-close ms-3" aria-label="Cerrar" @onclick="AlCerrar"></button>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public string? Mensaje { get; set; }
+    [Parameter] public string Tipo { get; set; } = "danger";
+    [Parameter] public EventCallback AlCerrar { get; set; }
+}

@@ -1,0 +1,106 @@
+@page "/admin/carnets"
+@attribute [Authorize(Roles = "ADMIN")]
+@inject ApiCliente Api
+@inject NavigationManager Navegacion
+
+<PageTitle>Carnets · PasajeU</PageTitle>
+
+<div class="container py-4">
+    <h1 class="h4 mb-3">Carnets</h1>
+    <Alerta Mensaje="@error" AlCerrar="() => error = null" />
+
+    <form class="row g-2 mb-3" @onsubmit="BuscarAsync" @onsubmit:preventDefault>
+        <div class="col-md-5">
+            <input class="form-control" placeholder="Buscar por nombre o CI" @bind="buscar" />
+        </div>
+        <div class="col-6 col-md-3">
+            <select class="form-select" @bind="estado">
+                <option value="">Todos los estados</option>
+                @foreach (var e in Enum.GetValues<EstadoCarnet>())
+                {
+                    <option value="@e">@Formato.TextoEstado(e)</option>
+                }
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <select class="form-select" @bind="universidad">
+                <option value="">Todas</option>
+                <option>UDI</option>
+                <option>UPDS</option>
+                <option>UPSA</option>
+            </select>
+        </div>
+        <div class="col-md-2 d-grid">
+            <button class="btn btn-primary">Filtrar</button>
+        </div>
+    </form>
+
+    @if (resultado is null)
+    {
+        <Cargando />
+    }
+    else
+    {
+        <div class="card tarjeta">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr><th>N.º</th><th>Estudiante</th><th>CI</th><th>Universidad</th><th>Estado</th><th>Vence</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var c in resultado.Datos)
+                        {
+                            <tr class="fila-enlace" @onclick='() => Navegacion.NavigateTo($"admin/carnets/{c.Id}")'>
+                                <td class="text-nowrap">@c.Numero</td>
+                                <td>@c.NombreCompleto<div class="small text-muted">@c.Carrera</div></td>
+                                <td>@c.Documento</td>
+                                <td>@c.Universidad</td>
+                                <td><EstadoBadge Estado="c.Estado" /></td>
+                                <td class="text-nowrap">@Formato.Fecha(c.VenceEn)</td>
+                            </tr>
+                        }
+                        @if (resultado.Datos.Count == 0)
+                        {
+                            <tr><td colspan="6" class="text-center text-muted py-4">Sin resultados</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="d-flex justify-content-between align-items-center mt-3">
+            <small class="text-muted">@resultado.Total carnets</small>
+            <div class="btn-group">
+                <button class="btn btn-outline-secondary btn-sm" disabled="@(resultado.Pagina <= 1)" @onclick="() => IrAsync(resultado.Pagina - 1)">Anterior</button>
+                <span class="btn btn-outline-secondary btn-sm disabled">@resultado.Pagina / @TotalPaginas</span>
+                <button class="btn btn-outline-secondary btn-sm" disabled="@(resultado.Pagina >= TotalPaginas)" @onclick="() => IrAsync(resultado.Pagina + 1)">Siguiente</button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private PaginaDto<CarnetResumenDto>? resultado;
+    private string buscar = "";
+    private string estado = "";
+    private string universidad = "";
+    private string? error;
+
+    private int TotalPaginas => resultado is null ? 1 : Math.Max(1, (int)Math.Ceiling(resultado.Total / (double)resultado.TamanoPagina));
+
+    protected override Task OnInitializedAsync() => IrAsync(1);
+
+    private Task BuscarAsync() => IrAsync(1);
+
+    private async Task IrAsync(int pagina)
+    {
+        try
+        {
+            EstadoCarnet? filtro = Enum.TryParse<EstadoCarnet>(estado, out var e) ? e : null;
+            resultado = await Api.CarnetsAsync(filtro, universidad, buscar, pagina);
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+    }
+}

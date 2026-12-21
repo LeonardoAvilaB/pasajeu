@@ -1,0 +1,6 @@
+<span class="badge rounded-pill text-bg-@Formato.ColorEstado(Estado) @Clase">@Formato.TextoEstado(Estado)</span>
+
+@code {
+    [Parameter] public EstadoCarnet Estado { get; set; }
+    [Parameter] public string Clase { get; set; } = "";
+}

@@ -1,0 +1,27 @@
+<div class="carnet-visual @(Carnet.Estado == EstadoCarnet.ACTIVO ? "" : "inactivo")">
+    <div class="carnet-cabecera">
+        <div>
+            <div class="carnet-titulo">PASAJE ESTUDIANTIL</div>
+            <div class="carnet-subtitulo">Santa Cruz de la Sierra · @Carnet.Universidad</div>
+        </div>
+        <EstadoBadge Estado="Carnet.Estado" Clase="fs-6" />
+    </div>
+    <div class="carnet-cuerpo">
+        @if (!string.IsNullOrEmpty(Carnet.Foto))
+        {
+            <img class="carnet-foto" src="@Carnet.Foto" alt="Foto de @Carnet.NombreCompleto" />
+        }
+        <div class="carnet-datos">
+            <div class="carnet-nombre">@Carnet.NombreCompleto</div>
+            <div><span>CI</span> @Carnet.Documento</div>
+            <div><span>Carrera</span> @Carnet.Carrera</div>
+            <div><span>Semestre</span> @(Carnet.Semestre)º</div>
+            <div><span>N.º</span> @Carnet.Numero</div>
+            <div><span>Vence</span> @Formato.Fecha(Carnet.VenceEn)</div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public CarnetDto Carnet { get; set; } = null!;
+}

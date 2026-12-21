@@ -1,0 +1,188 @@
+@page "/admin"
+@attribute [Authorize(Roles = "ADMIN")]
+@inject ApiCliente Api
+
+<PageTitle>Panel · PasajeU</PageTitle>
+
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <h1 class="h4 mb-0">Panel de la Secretaría de Movilidad</h1>
+        <button class="btn btn-outline-primary btn-sm" disabled="@cargando" @onclick="CargarAsync">Actualizar</button>
+    </div>
+    <Alerta Mensaje="@error" AlCerrar="() => error = null" />
+
+    <div class="card tarjeta mb-4">
+        <div class="card-body d-flex flex-wrap align-items-center gap-3">
+            <strong class="me-2">UniConnect</strong>
+            @if (universidades is null)
+            {
+                <span class="text-muted small">Consultando...</span>
+            }
+            else
+            {
+                @foreach (var u in universidades)
+                {
+                    <span class="chip @(u.Disponible ? "chip-ok" : "chip-mal")" title="@u.Error">
+                        <span class="punto"></span>@u.Universidad
+                        @if (u.Disponible && u.TiempoRespuestaMs is not null)
+                        {
+                            <small>@u.TiempoRespuestaMs ms</small>
+                        }
+                    </span>
+                }
+            }
+            <div class="ms-auto d-flex align-items-center gap-2 flex-wrap">
+                @if (revalidacion is not null)
+                {
+                    <small class="text-muted">
+                        Última revalidación @Formato.Relativa(revalidacion.Fecha): @revalidacion.Revisados revisados,
+                        @revalidacion.Suspendidos suspendidos, @revalidacion.Reactivados reactivados, @revalidacion.Vencidos vencidos
+                        @if (revalidacion.SinRespuesta > 0) { <span>, @revalidacion.SinRespuesta sin respuesta</span> }
+                    </small>
+                }
+                <button class="btn btn-primary btn-sm" disabled="@revalidando" @onclick="RevalidarAsync">
+                    @if (revalidando) { <span class="spinner-border spinner-border-sm me-1"></span> }
+                    Revalidar ahora con UniConnect
+                </button>
+            </div>
+        </div>
+    </div>
+
+    @if (resumen is null)
+    {
+        <Cargando />
+    }
+    else
+    {
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-lg-2"><div class="kpi"><span>Carnets activos</span><strong>@resumen.CarnetsActivos</strong></div></div>
+            <div class="col-6 col-lg-2"><a href="admin/solicitudes" class="kpi kpi-alerta"><span>Solicitudes pendientes</span><strong>@resumen.SolicitudesPendientes</strong></a></div>
+            <div class="col-6 col-lg-2"><div class="kpi"><span>Pasajes validados hoy</span><strong>@resumen.ValidacionesHoy</strong></div></div>
+            <div class="col-6 col-lg-2"><div class="kpi"><span>Rechazos hoy</span><strong>@resumen.RechazosHoy</strong></div></div>
+            <div class="col-6 col-lg-2"><div class="kpi"><span>Total de carnets</span><strong>@resumen.TotalCarnets</strong></div></div>
+            <div class="col-6 col-lg-2"><div class="kpi"><span>Validadores activos</span><strong>@resumen.ValidadoresActivos</strong></div></div>
+        </div>
+
+        <div class="row g-4">
+            <div class="col-lg-7">
+                <div class="card tarjeta h-100">
+                    <div class="card-body">
+                        <h2 class="h6">Pasajes validados en los últimos 7 días</h2>
+                        <ColumnasDiarias Datos="resumen.ValidacionesPorDia" />
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-5">
+                <div class="card tarjeta h-100">
+                    <div class="card-body">
+                        <h2 class="h6">Carnets por estado</h2>
+                        <Barras Datos="PorEstado()" Color="primary" />
+                        <h2 class="h6 mt-4">Carnets activos por universidad</h2>
+                        <Barras Datos="resumen.CarnetsPorUniversidad" Color="success" />
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="card tarjeta h-100">
+                    <div class="card-body">
+                        <h2 class="h6">Motivos de rechazo (7 días)</h2>
+                        <Barras Datos="resumen.RechazosPorMotivo" Color="danger" />
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="card tarjeta h-100">
+                    <div class="card-body">
+                        <h2 class="h6">Pasajes validados por línea (7 días)</h2>
+                        <Barras Datos="resumen.ValidacionesPorLinea" Color="warning" />
+                    </div>
+                </div>
+            </div>
+            <div class="col-12">
+                <div class="card tarjeta">
+                    <div class="card-body">
+                        <h2 class="h6">Últimas validaciones</h2>
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead><tr><th>Hora</th><th>Resultado</th><th>Estudiante</th><th>Universidad</th><th>Validador</th><th>Línea</th></tr></thead>
+                                <tbody>
+                                    @foreach (var v in validaciones ?? [])
+                                    {
+                                        <tr>
+                                            <td class="text-nowrap">@Formato.FechaHora(v.Fecha)</td>
+                                            <td><span class="badge @(v.Valido ? "text-bg-success" : "text-bg-danger")">@Formato.Motivo(v.Motivo)</span></td>
+                                            <td>@(v.NombreEstudiante ?? "—")</td>
+                                            <td>@(v.Universidad ?? "—")</td>
+                                            <td>@v.Validador</td>
+                                            <td>@v.Linea</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private ResumenDto? resumen;
+    private List<EstadoUniversidadDto>? universidades;
+    private List<ValidacionDto>? validaciones;
+    private ResultadoRevalidacionDto? revalidacion;
+    private bool cargando;
+    private bool revalidando;
+    private string? error;
+
+    protected override Task OnInitializedAsync() => CargarAsync();
+
+    private List<ConteoDto> PorEstado() => resumen!.CarnetsPorEstado
+        .Select(c => c with { Etiqueta = Enum.TryParse<EstadoCarnet>(c.Etiqueta, out var e) ? Formato.TextoEstado(e) : c.Etiqueta })
+        .ToList();
+
+    private async Task CargarAsync()
+    {
+        cargando = true;
+        error = null;
+        try
+        {
+            var tareaResumen = Api.ResumenAsync();
+            var tareaValidaciones = Api.ValidacionesRecientesAsync();
+            var tareaRevalidacion = Api.UltimaRevalidacionAsync();
+            var tareaUniversidades = Api.UniversidadesAsync();
+            resumen = await tareaResumen;
+            validaciones = await tareaValidaciones;
+            revalidacion = await tareaRevalidacion ?? revalidacion;
+            universidades = await tareaUniversidades;
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            cargando = false;
+        }
+    }
+
+    private async Task RevalidarAsync()
+    {
+        revalidando = true;
+        error = null;
+        try
+        {
+            revalidacion = await Api.RevalidarAsync();
+            await CargarAsync();
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            revalidando = false;
+        }
+    }
+}

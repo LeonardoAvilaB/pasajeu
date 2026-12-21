@@ -1,0 +1,246 @@
+@page "/validar"
+@attribute [Authorize(Roles = "VALIDADOR,ADMIN")]
+@implements IAsyncDisposable
+@inject ApiCliente Api
+@inject IJSRuntime JS
+@inject SesionService Sesion
+
+<PageTitle>Validar QR · PasajeU</PageTitle>
+
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <h1 class="h4 mb-0">Validar carnet</h1>
+        @if (!string.IsNullOrEmpty(Sesion.Usuario?.Linea))
+        {
+            <span class="badge bg-primary fs-6">@Sesion.Usuario.Linea</span>
+        }
+    </div>
+    <Alerta Mensaje="@error" AlCerrar="() => error = null" />
+
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="card tarjeta shadow-sm">
+                <div class="card-body">
+                    <div class="lector-qr @(camaraActiva ? "" : "apagado")">
+                        <div id="lector-qr"></div>
+                        @if (!camaraActiva)
+                        {
+                            <span class="lector-aviso">Cámara apagada</span>
+                        }
+                    </div>
+                    <div class="d-flex gap-2 mt-3 flex-wrap">
+                        @if (!camaraActiva)
+                        {
+                            <button class="btn btn-primary flex-grow-1" @onclick="IniciarCamaraAsync">Encender cámara</button>
+                        }
+                        else
+                        {
+                            <button class="btn btn-outline-secondary flex-grow-1" @onclick="DetenerCamaraAsync">Apagar cámara</button>
+                        }
+                        <label class="btn btn-outline-primary mb-0">
+                            Desde imagen
+                            <input id="archivo-qr" type="file" accept="image/*" hidden @onchange="EscanearArchivoAsync" />
+                        </label>
+                    </div>
+                    <form class="input-group mt-3" @onsubmit="ValidarManualAsync" @onsubmit:preventDefault>
+                        <input class="form-control" placeholder="O pega aquí el código del QR" @bind="manual" @bind:event="oninput" />
+                        <button class="btn btn-outline-dark" disabled="@(string.IsNullOrWhiteSpace(manual) || validando)">Validar</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            @if (validando)
+            {
+                <div class="card tarjeta"><div class="card-body"><Cargando Texto="Consultando PasajeU y UniConnect..." /></div></div>
+            }
+            else if (resultado is not null)
+            {
+                <div class="resultado @(resultado.Valido ? "valido" : "invalido")">
+                    <div class="resultado-icono">@(resultado.Valido ? "✓" : "✕")</div>
+                    <div class="resultado-titulo">@(resultado.Valido ? "VÁLIDO" : "RECHAZADO")</div>
+                    <div class="resultado-mensaje">@resultado.Mensaje</div>
+
+                    @if (resultado.NombreCompleto is not null)
+                    {
+                        <div class="resultado-persona">
+                            @if (!string.IsNullOrEmpty(resultado.Foto))
+                            {
+                                <img src="@resultado.Foto" alt="Foto del titular" />
+                            }
+                            <div>
+                                <div class="fw-bold fs-5">@resultado.NombreCompleto</div>
+                                <div>@resultado.Universidad · @resultado.Carrera</div>
+                                <div class="small">@resultado.NumeroCarnet · vence @Formato.Fecha(resultado.VenceEn)</div>
+                                @if (resultado.Valido)
+                                {
+                                    <div class="small">Uso @resultado.UsosHoy de @resultado.LimiteDiario hoy</div>
+                                }
+                            </div>
+                        </div>
+                        @if (resultado.Valido)
+                        {
+                            <div class="small mt-2">Compara la foto con el pasajero antes de cobrar la tarifa estudiantil.</div>
+                        }
+                    }
+
+                    @foreach (var aviso in resultado.Advertencias)
+                    {
+                        <div class="resultado-aviso">@aviso</div>
+                    }
+                    <button class="btn btn-light mt-3 w-100 fw-bold" @onclick="SiguienteAsync">Siguiente pasajero</button>
+                </div>
+            }
+            else
+            {
+                <div class="card tarjeta">
+                    <div class="card-body text-muted">
+                        Enciende la cámara y apunta al QR del carnet del estudiante. El resultado aparece aquí en segundos.
+                    </div>
+                </div>
+            }
+
+            <div class="card tarjeta mt-4">
+                <div class="card-body">
+                    <h2 class="h6">Mis últimas validaciones</h2>
+                    @if (recientes is null)
+                    {
+                        <Cargando />
+                    }
+                    else if (recientes.Count == 0)
+                    {
+                        <p class="text-muted small mb-0">Todavía no validaste carnets.</p>
+                    }
+                    else
+                    {
+                        <ul class="list-unstyled mb-0 small">
+                            @foreach (var v in recientes)
+                            {
+                                <li class="d-flex justify-content-between border-bottom py-1 gap-2">
+                                    <span>
+                                        <span class="badge @(v.Valido ? "text-bg-success" : "text-bg-danger")">@(v.Valido ? "OK" : "NO")</span>
+                                        @(v.NombreEstudiante ?? "Código desconocido")
+                                        @if (!v.Valido) { <span class="text-muted">· @Formato.Motivo(v.Motivo)</span> }
+                                    </span>
+                                    <span class="text-muted text-nowrap">@Formato.Hora(v.Fecha)</span>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private DotNetObjectReference<Validar>? referencia;
+    private ResultadoValidacionDto? resultado;
+    private List<ValidacionDto>? recientes;
+    private bool camaraActiva;
+    private bool validando;
+    private string manual = "";
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        referencia = DotNetObjectReference.Create(this);
+        await CargarRecientesAsync();
+    }
+
+    private async Task CargarRecientesAsync()
+    {
+        try
+        {
+            recientes = await Api.MisValidacionesAsync();
+        }
+        catch (ApiException)
+        {
+            recientes = [];
+        }
+    }
+
+    private async Task IniciarCamaraAsync()
+    {
+        error = null;
+        camaraActiva = true;
+        StateHasChanged();
+        await Task.Yield();
+        var fallo = await JS.InvokeAsync<string>("escanerPasajeU.iniciar", referencia, "lector-qr");
+        if (!string.IsNullOrEmpty(fallo))
+        {
+            camaraActiva = false;
+            error = $"No se pudo abrir la cámara ({fallo}). En el celular abre PasajeU con https o usa la opción \"Desde imagen\".";
+        }
+    }
+
+    private async Task DetenerCamaraAsync()
+    {
+        await JS.InvokeVoidAsync("escanerPasajeU.detener");
+        camaraActiva = false;
+    }
+
+    private async Task EscanearArchivoAsync(ChangeEventArgs _)
+    {
+        error = null;
+        camaraActiva = false;
+        var fallo = await JS.InvokeAsync<string>("escanerPasajeU.escanearArchivo", referencia, "lector-qr", "archivo-qr");
+        if (!string.IsNullOrEmpty(fallo))
+        {
+            error = fallo;
+        }
+    }
+
+    [JSInvokable]
+    public async Task QrLeido(string texto)
+    {
+        await ValidarAsync(texto);
+        StateHasChanged();
+    }
+
+    private Task ValidarManualAsync() => ValidarAsync(manual.Trim());
+
+    private async Task ValidarAsync(string token)
+    {
+        error = null;
+        validando = true;
+        StateHasChanged();
+        try
+        {
+            resultado = await Api.ValidarAsync(token);
+            manual = "";
+            await CargarRecientesAsync();
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+            await JS.InvokeVoidAsync("escanerPasajeU.reanudar");
+        }
+        finally
+        {
+            validando = false;
+        }
+    }
+
+    private async Task SiguienteAsync()
+    {
+        resultado = null;
+        if (camaraActiva)
+        {
+            await JS.InvokeVoidAsync("escanerPasajeU.reanudar");
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("escanerPasajeU.detener");
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        referencia?.Dispose();
+    }
+}

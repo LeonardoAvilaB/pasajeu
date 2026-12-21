@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PasajeU.Client/PasajeU.Client.csproj" />
+    <Project Path="src/PasajeU.Server/PasajeU.Server.csproj" />
+    <Project Path="src/PasajeU.Shared/PasajeU.Shared.csproj" />
+  </Folder>
+</Solution>

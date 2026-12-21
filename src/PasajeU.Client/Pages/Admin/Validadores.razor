@@ -1,0 +1,120 @@
+@page "/admin/validadores"
+@attribute [Authorize(Roles = "ADMIN")]
+@inject ApiCliente Api
+
+<PageTitle>Validadores · PasajeU</PageTitle>
+
+<div class="container py-4">
+    <h1 class="h4 mb-3">Validadores (choferes e inspectores)</h1>
+    <Alerta Mensaje="@error" AlCerrar="() => error = null" />
+    <Alerta Tipo="success" Mensaje="@exito" AlCerrar="() => exito = null" />
+
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <div class="card tarjeta">
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead><tr><th>Nombre</th><th>Correo</th><th>Línea</th><th>Hoy</th><th>Estado</th><th></th></tr></thead>
+                        <tbody>
+                            @if (lista is null)
+                            {
+                                <tr><td colspan="6"><Cargando /></td></tr>
+                            }
+                            else
+                            {
+                                @foreach (var v in lista)
+                                {
+                                    <tr>
+                                        <td>@v.Nombre</td>
+                                        <td class="small">@v.Email</td>
+                                        <td>@v.Linea</td>
+                                        <td>@v.ValidacionesHoy</td>
+                                        <td><span class="badge @(v.Activo ? "text-bg-success" : "text-bg-secondary")">@(v.Activo ? "Activo" : "Inactivo")</span></td>
+                                        <td class="text-end">
+                                            <button class="btn btn-sm @(v.Activo ? "btn-outline-danger" : "btn-outline-success")" @onclick="() => CambiarAsync(v)">
+                                                @(v.Activo ? "Desactivar" : "Activar")
+                                            </button>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card tarjeta">
+                <div class="card-body">
+                    <h2 class="h6">Nuevo validador</h2>
+                    <form @onsubmit="CrearAsync" @onsubmit:preventDefault>
+                        <input class="form-control mb-2" placeholder="Nombre completo" @bind="nombre" />
+                        <input class="form-control mb-2" placeholder="Correo" type="email" @bind="email" />
+                        <input class="form-control mb-2" placeholder="Línea (ej. Línea 35)" @bind="linea" />
+                        <input class="form-control mb-3" placeholder="Contraseña inicial (mín. 8)" type="password" @bind="clave" autocomplete="new-password" />
+                        <button class="btn btn-primary w-100" disabled="@enviando">Crear validador</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<ValidadorDto>? lista;
+    private string nombre = "";
+    private string email = "";
+    private string linea = "";
+    private string clave = "";
+    private bool enviando;
+    private string? error;
+    private string? exito;
+
+    protected override Task OnInitializedAsync() => CargarAsync();
+
+    private async Task CargarAsync()
+    {
+        try
+        {
+            lista = await Api.ValidadoresAsync();
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private async Task CrearAsync()
+    {
+        enviando = true;
+        error = null;
+        try
+        {
+            var creado = await Api.CrearValidadorAsync(new CrearValidadorDto(nombre, email, clave, linea));
+            exito = $"Validador {creado.Nombre} creado";
+            nombre = email = linea = clave = "";
+            await CargarAsync();
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            enviando = false;
+        }
+    }
+
+    private async Task CambiarAsync(ValidadorDto v)
+    {
+        try
+        {
+            await Api.CambiarValidadorAsync(v.Id, !v.Activo);
+            await CargarAsync();
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+    }
+}

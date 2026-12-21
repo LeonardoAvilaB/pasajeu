@@ -1,0 +1,19 @@
+<div class="columnas">
+    @{
+        var maximo = Math.Max(1, Datos.Count == 0 ? 1 : Datos.Max(d => d.Cantidad));
+    }
+    @foreach (var dato in Datos)
+    {
+        <div class="columna">
+            <span class="columna-valor">@dato.Cantidad</span>
+            <div class="columna-pista">
+                <div class="columna-relleno" style="height:@((dato.Cantidad * 100.0 / maximo).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%"></div>
+            </div>
+            <span class="columna-etiqueta">@dato.Etiqueta</span>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public List<ConteoDto> Datos { get; set; } = [];
+}

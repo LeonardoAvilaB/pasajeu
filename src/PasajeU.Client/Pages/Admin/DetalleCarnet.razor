@@ -1,0 +1,135 @@
+@page "/admin/carnets/{Id:guid}"
+@attribute [Authorize(Roles = "ADMIN")]
+@inject ApiCliente Api
+
+<PageTitle>Carnet · PasajeU</PageTitle>
+
+<div class="container py-4">
+    <a href="admin/carnets" class="small">&larr; Volver a carnets</a>
+    <Alerta Mensaje="@error" AlCerrar="() => error = null" />
+    <Alerta Tipo="success" Mensaje="@exito" AlCerrar="() => exito = null" />
+
+    @if (carnet is null)
+    {
+        <Cargando />
+    }
+    else
+    {
+        <div class="row g-4 mt-1">
+            <div class="col-lg-6">
+                <CarnetVisual Carnet="carnet" />
+                <div class="card tarjeta mt-4">
+                    <div class="card-body">
+                        <h2 class="h6">UniConnect</h2>
+                        <p class="small mb-1">Código de registro: <strong>@carnet.Universidad / @carnet.CodRegistro</strong></p>
+                        <p class="small mb-0">Estado académico: <strong>@(carnet.EstadoAcademico ?? "—")</strong> · verificado @Formato.FechaHora(carnet.UltimaVerificacion)</p>
+                    </div>
+                </div>
+                <div class="card tarjeta mt-4">
+                    <div class="card-body">
+                        <h2 class="h6">Acciones</h2>
+                        @if (carnet.Estado == EstadoCarnet.SOLICITADO)
+                        {
+                            <a href="admin/solicitudes" class="btn btn-warning btn-sm">Revisar en solicitudes</a>
+                        }
+                        else if (carnet.Estado == EstadoCarnet.ACTIVO)
+                        {
+                            <textarea class="form-control form-control-sm" rows="2" placeholder="Motivo de la suspensión" @bind="motivo"></textarea>
+                            <button class="btn btn-danger btn-sm mt-2" disabled="@procesando" @onclick="SuspenderAsync">Suspender carnet</button>
+                        }
+                        else if (carnet.Estado == EstadoCarnet.SUSPENDIDO)
+                        {
+                            <p class="small">Motivo: @carnet.Motivo</p>
+                            <button class="btn btn-success btn-sm" disabled="@procesando" @onclick="ReactivarAsync">Reactivar (verifica en UniConnect)</button>
+                        }
+                        else
+                        {
+                            <p class="small text-muted mb-0">El carnet está @Formato.TextoEstado(carnet.Estado).ToLower(); no admite cambios. @carnet.Motivo</p>
+                        }
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="card tarjeta">
+                    <div class="card-body">
+                        <h2 class="h6">Historial (patrón State)</h2>
+                        <Historial Items="carnet.Historial" />
+                    </div>
+                </div>
+                <div class="card tarjeta mt-4">
+                    <div class="card-body">
+                        <h2 class="h6">Validaciones recientes · hoy: @carnet.ValidacionesHoy</h2>
+                        @if (validaciones is { Count: > 0 })
+                        {
+                            <table class="table table-sm small mb-0">
+                                <thead><tr><th>Fecha</th><th>Resultado</th><th>Línea</th></tr></thead>
+                                <tbody>
+                                    @foreach (var v in validaciones)
+                                    {
+                                        <tr>
+                                            <td class="text-nowrap">@Formato.FechaHora(v.Fecha)</td>
+                                            <td><span class="badge @(v.Valido ? "text-bg-success" : "text-bg-danger")">@Formato.Motivo(v.Motivo)</span></td>
+                                            <td>@v.Linea</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                        else
+                        {
+                            <p class="small text-muted mb-0">Sin validaciones.</p>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private CarnetDto? carnet;
+    private List<ValidacionDto>? validaciones;
+    private string motivo = "";
+    private bool procesando;
+    private string? error;
+    private string? exito;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        try
+        {
+            carnet = await Api.CarnetAsync(Id);
+            validaciones = await Api.ValidacionesDeCarnetAsync(Id);
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private Task SuspenderAsync() => EjecutarAsync(() => Api.SuspenderAsync(Id, motivo), "Carnet suspendido");
+
+    private Task ReactivarAsync() => EjecutarAsync(() => Api.ReactivarAsync(Id), "Carnet reactivado");
+
+    private async Task EjecutarAsync(Func<Task<CarnetDto>> accion, string mensaje)
+    {
+        procesando = true;
+        error = null;
+        try
+        {
+            carnet = await accion();
+            exito = mensaje;
+            motivo = "";
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            procesando = false;
+        }
+    }
+}

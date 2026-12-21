@@ -1,0 +1,24 @@
+<Router AppAssembly="@typeof(App).Assembly" NotFoundPage="typeof(Pages.NotFound)">
+    <Found Context="routeData">
+        <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)">
+            <NotAuthorized>
+                @if (context.User.Identity?.IsAuthenticated == true)
+                {
+                    <div class="container py-5 text-center">
+                        <h1 class="h4">Sin permiso</h1>
+                        <p class="text-muted">Tu cuenta no tiene acceso a esta sección.</p>
+                        <a href="" class="btn btn-primary">Ir al inicio</a>
+                    </div>
+                }
+                else
+                {
+                    <RedirigirLogin />
+                }
+            </NotAuthorized>
+            <Authorizing>
+                <Cargando />
+            </Authorizing>
+        </AuthorizeRouteView>
+        <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+    </Found>
+</Router>

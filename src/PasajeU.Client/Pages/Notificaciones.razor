@@ -1,0 +1,77 @@
+@page "/notificaciones"
+@attribute [Authorize]
+@inject ApiCliente Api
+@inject NavigationManager Navegacion
+
+<PageTitle>Avisos · PasajeU</PageTitle>
+
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1 class="h4 mb-0">Avisos</h1>
+        @if (lista?.Any(n => !n.Leida) == true)
+        {
+            <button class="btn btn-outline-primary btn-sm" @onclick="LeerTodasAsync">Marcar todo como leído</button>
+        }
+    </div>
+    <Alerta Mensaje="@error" />
+
+    @if (lista is null)
+    {
+        <Cargando />
+    }
+    else if (lista.Count == 0)
+    {
+        <p class="text-muted">No tienes avisos todavía.</p>
+    }
+    else
+    {
+        <div class="list-group">
+            @foreach (var n in lista)
+            {
+                <button class="list-group-item list-group-item-action @(n.Leida ? "" : "no-leida")" @onclick="() => AbrirAsync(n)">
+                    <div class="d-flex justify-content-between gap-3">
+                        <strong>@n.Titulo</strong>
+                        <small class="text-muted text-nowrap">@Formato.Relativa(n.Fecha)</small>
+                    </div>
+                    <div class="small mt-1">@n.Mensaje</div>
+                </button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<NotificacionDto>? lista;
+    private string? error;
+
+    protected override async Task OnInitializedAsync() => await CargarAsync();
+
+    private async Task CargarAsync()
+    {
+        try
+        {
+            lista = await Api.NotificacionesAsync();
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+            lista = [];
+        }
+    }
+
+    private async Task AbrirAsync(NotificacionDto n)
+    {
+        if (!n.Leida)
+        {
+            await Api.MarcarLeidaAsync(n.Id);
+        }
+        Navegacion.NavigateTo("mi-carnet");
+    }
+
+    private async Task LeerTodasAsync()
+    {
+        await Api.LeerTodasAsync();
+        await CargarAsync();
+        Navegacion.NavigateTo("notificaciones", replace: true);
+    }
+}
