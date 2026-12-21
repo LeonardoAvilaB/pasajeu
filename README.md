@@ -60,31 +60,48 @@ Repositorio de UniConnect SCZ: https://github.com/LeonardoAvilaB/uniconnect-scz
 
 ## Puesta en marcha
 
-Requisitos: SDK de .NET 10 o superior, Docker y UniConnect SCZ en ejecución con su gateway en `http://localhost`.
+Requisitos: SDK de .NET 10 o superior y Docker Desktop.
 
-1. Configuración: copie `.env.example` a `.env` (en la raíz) y complete las contraseñas y los secretos (`JWT_SECRET` y `QR_SECRET` de al menos 32 caracteres).
-   ```bash
+**Antes de empezar:** UniConnect SCZ tiene que estar funcionando, con su gateway en `http://localhost` y las tres universidades en verde. Sigue el README de https://github.com/LeonardoAvilaB/uniconnect-scz.
+
+Todos los comandos se ejecutan en PowerShell, desde la raíz del repositorio (la carpeta que tiene `.env`, `docker-compose.yml` y `src`).
+
+1. Configuración:
+   ```powershell
    copy .env.example .env
+   notepad .env
    ```
-2. Base de datos:
-   ```bash
+   Completa:
+   - `DB_PASSWORD`: la contraseña de la base de datos. Guárdala **antes** del paso 2.
+   - `JWT_SECRET` y `QR_SECRET`: dos cadenas aleatorias **distintas** de 32 caracteres o más. Para generarlas:
+     ```powershell
+     -join ((48..57)+(65..90)+(97..122) | Get-Random -Count 48 | ForEach-Object {[char]$_})
+     ```
+   - `ADMIN_PASSWORD`: la contraseña de `admin@pasajeu.bo` (mínimo 8 caracteres).
+   - `UNICONNECT_PASSWORD`: la contraseña de la cuenta de sistema del paso 3.
+   - `DEMO_PASSWORD`: la contraseña de las cuentas de demostración. Conviene usar la misma que en EmpleaU.
+2. Base de datos (PostgreSQL, puerto 5436):
+   ```powershell
    docker compose up -d
+   docker ps --filter name=pasajeu-db
    ```
-3. Cuenta de sistema en UniConnect (con un token de ADMIN de UniConnect):
-   ```http
-   POST http://localhost/api/usuarios
-   { "nombre": "Sistema PasajeU", "email": "pasajeu@sistemas.uniconnect.bo", "password": "...", "rol": "CONSULTA" }
+3. Cuenta de sistema en UniConnect (una sola vez). En http://localhost/docs, inicia sesión como ADMIN de UniConnect, pulsa **Authorize** y ejecuta `POST /api/usuarios`:
+   ```json
+   { "nombre": "Sistema PasajeU", "email": "pasajeu@sistemas.uniconnect.bo", "password": "LA_DE_UNICONNECT_PASSWORD", "rol": "CONSULTA" }
    ```
-   La misma contraseña va en `UNICONNECT_PASSWORD`.
-4. Ejecutar:
-   ```bash
-   dotnet run --project src/PasajeU.Server
+4. Datos de demostración (una sola vez; ver la sección siguiente):
+   ```powershell
+   dotnet run --project src\PasajeU.Server -- --semilla-demo
+   ```
+5. Ejecutar:
+   ```powershell
+   dotnet run --project src\PasajeU.Server
    ```
    - App: http://localhost:5080
    - Swagger: http://localhost:5080/swagger
    - Las tablas y el administrador (`ADMIN_EMAIL` / `ADMIN_PASSWORD`) se crean solos al iniciar.
 
-En desarrollo los correos se muestran en la consola del servidor, incluido el código de verificación del registro.
+En desarrollo los correos se muestran en la consola del servidor, incluido el código de verificación del registro (busca `CORREO (simulado)`).
 
 ### Datos de demostración
 
@@ -106,6 +123,18 @@ Todas las cuentas usan `DEMO_PASSWORD`. Se puede ejecutar varias veces: omite lo
 ### Usar el validador en el celular
 
 La cámara del navegador solo funciona en `localhost` o con `https`. Para probar en el celular dentro de la misma red, use la opción **Desde imagen** (foto del QR) o publique la app con https.
+
+## Problemas frecuentes
+
+| Síntoma | Causa y solución |
+|---|---|
+| `Failed to connect to 127.0.0.1:5436` | La base no está corriendo: abre Docker Desktop y ejecuta `docker compose up -d` |
+| "UniConnect rechazó las credenciales de sistema de PasajeU" | La cuenta `pasajeu@sistemas.uniconnect.bo` no existe o su contraseña no coincide con `UNICONNECT_PASSWORD`. Créala (paso 3). UniConnect no permite cambiar contraseñas: si la creaste con otra, pon esa misma en el `.env` |
+| Cambié el `.env` y sigue el mismo error | El servidor lee el `.env` solo al iniciar: detenlo (Ctrl + C) y vuelve a ejecutar `dotnet run` |
+| "No se pudo conectar con UniConnect" | UniConnect o su gateway no están encendidos. Revisa http://localhost/gateway/health |
+| "JWT_SECRET debe tener al menos 32 caracteres" | Alarga `JWT_SECRET` o `QR_SECRET` en el `.env` |
+| La cámara no abre en el celular | El navegador solo permite la cámara en `localhost` o con `https`. Usa la opción **Desde imagen** |
+| Cambié `DB_PASSWORD` y ya no conecta | La base se creó con la contraseña anterior: `docker compose down -v` (borra los datos), `docker compose up -d` y vuelve a cargar la semilla |
 
 ## Autor
 
