@@ -124,6 +124,22 @@ Todas las cuentas usan `DEMO_PASSWORD`. Se puede ejecutar varias veces: omite lo
 
 La cámara del navegador solo funciona en `localhost` o con `https`. Para probar en el celular dentro de la misma red, use la opción **Desde imagen** (foto del QR) o publique la app con https.
 
+## Pruebas automatizadas
+
+```powershell
+dotnet test
+```
+
+Proyecto `tests/PasajeU.Tests` (xUnit, con la base de datos en memoria de EF Core):
+
+| Archivo | Patrón que comprueba |
+|---|---|
+| `EstadosCarnetTests.cs` | State: transiciones del carnet, estados finales y acciones no permitidas |
+| `CadenaValidacionTests.cs` | Chain of Responsibility: cada eslabón rechaza su caso (QR falso o vencido, carnet suspendido, estudiante GRADUADO, límite diario) y el respaldo cuando UniConnect no responde |
+| `ProxyCacheTests.cs` | Proxy: caché de consultas a UniConnect y último dato conocido |
+| `ObservadoresTests.cs` | Observer: todos los observadores reciben el evento aunque uno falle |
+| `ServicioQrTests.cs` | Firma HMAC del QR: lectura, alteración y otra clave |
+
 ## Problemas frecuentes
 
 | Síntoma | Causa y solución |

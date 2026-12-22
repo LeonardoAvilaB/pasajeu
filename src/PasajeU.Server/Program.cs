@@ -29,7 +29,11 @@ builder.Services.AddProblemDetails();
 builder.Services.AddSingleton<SesionUniConnect>();
 builder.Services.AddHttpClient<UniConnectClient>();
 builder.Services.AddScoped<ServicioAcademicoUniConnect>();
-builder.Services.AddScoped<IServicioAcademico, ServicioAcademicoConCache>();
+builder.Services.AddScoped<IServicioAcademico>(sp => new ServicioAcademicoConCache(
+    sp.GetRequiredService<ServicioAcademicoUniConnect>(),
+    sp.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>(),
+    opciones,
+    sp.GetRequiredService<ILogger<ServicioAcademicoConCache>>()));
 
 builder.Services.AddSingleton<IEnvioCorreo, CorreoConsola>();
 builder.Services.AddSingleton<ServicioTokens>();

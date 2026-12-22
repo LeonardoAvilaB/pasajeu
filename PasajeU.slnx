@@ -4,4 +4,7 @@
     <Project Path="src/PasajeU.Server/PasajeU.Server.csproj" />
     <Project Path="src/PasajeU.Shared/PasajeU.Shared.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PasajeU.Tests/PasajeU.Tests.csproj" />
+  </Folder>
 </Solution>

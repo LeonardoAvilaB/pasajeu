@@ -4,7 +4,7 @@ using PasajeU.Server.Configuracion;
 namespace PasajeU.Server.UniConnect;
 
 public class ServicioAcademicoConCache(
-    ServicioAcademicoUniConnect real,
+    IServicioAcademico real,
     IMemoryCache cache,
     OpcionesPasajeU opciones,
     ILogger<ServicioAcademicoConCache> logger) : IServicioAcademico
